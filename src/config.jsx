@@ -1,7 +1,7 @@
 // config.js
 export const CLIENT_CONFIG = {
   // Change this to switch between clients
-  currentClient: "client2", // Default client
+  currentClient: "client1", // Default client
 
   // List of all available clients
   clients: {
