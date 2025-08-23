@@ -128,7 +128,6 @@ function App() {
   const [selectedTab, setSelectedTab] = useState('attendance');
   const [date, setDate] = useState(getToday());
   const [message, setMessage] = useState('');
-  const [newBatch, setNewBatch] = useState('');
   const [newStudent, setNewStudent] = useState({ name: '', phone: '', phone2: '', batchId: '' });
   const [isSending, setIsSending] = useState(false);
   const [testData, setTestData] = useState({
@@ -139,6 +138,7 @@ function App() {
   const [initialized, setInitialized] = useState(false);
   const [progress, setProgress] = useState({ total: 0, sent: 0, failed: 0 });
   const messageQueue = useRef(new MessageQueue(setProgress));
+  const [newBatch, setNewBatch] = useState({ name: '', type: 'lecture' });
 
   // Data loading
   // Data loading
@@ -238,19 +238,6 @@ function App() {
     return data.students.filter(s => s.batchId === batchId);
   }, [data.students]);
 
-  /*const getTodaysAttendance = useCallback(() => {
-    if (!selectedBatch) return [];
-    const today = getToday();
-    const record = data.attendance.find(r => r.batchId === selectedBatch && r.date === today) || { students: [] };
-
-    // Ensure students is always an array
-    const studentIds = record.students || [];
-
-    return getStudentsForBatch(selectedBatch).map(s => ({
-      ...s,
-      present: studentIds.includes(s.id)
-    }));
-  }, [selectedBatch, data.attendance, getStudentsForBatch]);*/
 
   const getTodaysAttendance = useCallback(() => {
     if (!selectedBatch) return [];
@@ -308,42 +295,6 @@ function App() {
     }
   };
 
-  // Attendance functions
-  /*const toggleAttendance = async (studentId, isCurrentlyPresent) => {
-    try {
-      const today = getToday();
-      const docRef = doc(db, 'attendance', `${selectedBatch}_${today}`);
-      const docSnap = await getDoc(docRef);
-
-      let attendanceData = {
-        batchId: selectedBatch,
-        date: today,
-        students: docSnap.exists() ? [...docSnap.data().students] : []
-      };
-
-      if (isCurrentlyPresent) {
-        attendanceData.students = attendanceData.students.filter(id => id !== studentId);
-      } else {
-        if (!attendanceData.students.includes(studentId)) {
-          attendanceData.students.push(studentId);
-        }
-      }
-
-      await setDoc(docRef, attendanceData);
-
-      setData(prev => ({
-        ...prev,
-        attendance: prev.attendance.filter(r => !(r.batchId === selectedBatch && r.date === today))
-          .concat(attendanceData)
-      }));
-
-      setMessage(`Student marked ${isCurrentlyPresent ? 'absent' : 'present'}`);
-    } catch (error) {
-      console.error("Error updating attendance:", error);
-      setMessage(`Failed to update: ${error.message}`);
-    }
-  };*/
-
   const toggleAttendance = async (studentId, isCurrentlyPresent) => {
     try {
       const today = getToday();
@@ -396,12 +347,20 @@ function App() {
   // In sendAbsenceMessages:
   const sendAbsenceMessages = async () => {
     const today = getToday();
+    const currentBatch = data.batches.find(b => b.id === selectedBatch);
     const absentStudents = getTodaysAttendance().filter(s => !s.present && (s.phone || s.phone2));
 
     if (absentStudents.length === 0) {
       setMessage('No absent students with phone numbers');
       return;
     }
+
+    // Add helper function for backward compatibility
+    const getBatchType = (batch) => {
+      return batch?.type || 'lecture'; // Default to lecture if type doesn't exist
+    };
+    const sessionType = getBatchType(currentBatch) === 'practice' ? 'practice session' : 'lecture';
+
 
     setIsSending(true);
     setProgress({ total: 0, sent: 0, failed: 0 });
@@ -418,7 +377,7 @@ function App() {
 
     // Add all messages to queue
     absentStudents.forEach(student => {
-      const messageText = `Dear Parent,\n${student.name} was absent today (${getCurrentLocalDate()}).`;
+      const messageText = `Dear Parent,\n${student.name} was absent today (${getCurrentLocalDate()}) for the ${sessionType}.`;
 
       if (student.phone && isValidPhone(student.phone)) {
         messageQueue.current.add({
@@ -444,27 +403,42 @@ function App() {
   // Make similar changes to sendTestMarks (send to both numbers)
 
   // Batch management
+  // Batch management - Fixed addBatch function
   const addBatch = async () => {
-    if (!newBatch.trim()) {
+    if (!newBatch.name.trim()) {
       setMessage("Batch name required");
       return;
     }
 
     try {
       const docRef = await addDoc(collection(db, getClientCollections().batches), {
-        name: newBatch.trim(),
+        name: newBatch.name.trim(),
+        type: newBatch.type,
         createdAt: Timestamp.now()
       });
 
+      // Create the new batch object FIRST
+      const newBatchObj = { 
+        id: docRef.id, 
+        name: newBatch.name.trim(),
+        type: newBatch.type  
+      };
+
+      // Update state safely
       setData(prev => ({
         ...prev,
-        batches: [...prev.batches, { id: docRef.id, name: newBatch.trim() }]
+        batches: [...prev.batches, newBatchObj]
       }));
-      setNewBatch('');
-      setMessage(`Batch "${newBatch}" added`);
+
+      // Reset form
+      setNewBatch({ name: '', type: 'lecture' }); 
+
+      // Show success message
+      setMessage(`Batch "${newBatch.name}" added successfully`);
+
     } catch (error) {
       console.error("Error adding batch:", error);
-      setMessage("Failed to add batch");
+      setMessage("Failed to add batch: " + error.message);
     }
   };
 
@@ -654,9 +628,16 @@ function App() {
         <input
           type="text"
           placeholder="New batch name"
-          value={newBatch}
-          onChange={e => setNewBatch(e.target.value)}
+          value={newBatch.name}
+           onChange={e => setNewBatch({...newBatch, name: e.target.value})}
         />
+        <select
+          value={newBatch.type}
+          onChange={e => setNewBatch({...newBatch, type: e.target.value})}
+        >
+          <option value="lecture">Lecture</option>
+          <option value="practice">Practice Session</option>
+        </select>
         <button onClick={addBatch}>Add Batch</button>
       </div>
 
@@ -712,7 +693,9 @@ function App() {
                 <tr key={student.id}>
                   <td>{student.name}</td>
                   <td>{student.phone || 'N/A'}</td>
-                  <td>{batch?.name || 'Unknown'}</td>
+                  <td>{student.phone2 || 'N/A'}</td> 
+                  <td>{batch?.name || 'Unknown'} ({batch?.type || 'N/A'})</td>
+                  
                   <td>
                     <button 
                       onClick={() => deleteStudent(student.id)}
