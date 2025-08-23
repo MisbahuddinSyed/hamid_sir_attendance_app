@@ -243,19 +243,20 @@ function App() {
     if (!selectedBatch) return [];
     const today = getToday();
 
-    // Find the attendance record or create a default one
+    // Find the attendance record
     const record = data.attendance.find(r => r.batchId === selectedBatch && r.date === today);
 
-    // Get the student IDs, defaulting to empty array if not found
-    const studentIds = record?.students || [];
+    // Get the absent student IDs, defaulting to empty array if not found
+    const absentStudentIds = record?.absentStudents || [];
 
     // Get all students in the batch
     const batchStudents = getStudentsForBatch(selectedBatch);
 
     // Return students with attendance status
+    // A student is present if they're NOT in the absentStudents list
     return batchStudents.map(s => ({
       ...s,
-      present: studentIds.includes(s.id)
+      present: !absentStudentIds.includes(s.id) // Inverse logic now
     }));
   }, [selectedBatch, data.attendance, getStudentsForBatch]);
 
@@ -265,16 +266,13 @@ function App() {
     try {
       const today = getToday();
       const docRef = doc(db, getClientCollections().attendance, `${selectedBatch}_${today}`);
-      const studentsInBatch = getStudentsForBatch(selectedBatch);
 
-      // Get all student IDs in the batch
-      const allStudentIds = studentsInBatch.map(student => student.id);
-
-      // Create/update attendance record with all students marked present
+      // Create/update attendance record with empty absentStudents array
+      // This means all students are present
       await setDoc(docRef, {
         batchId: selectedBatch,
         date: today,
-        students: allStudentIds
+        absentStudents: [] // Empty array = all present
       });
 
       // Update local state
@@ -284,7 +282,7 @@ function App() {
           .concat({
             batchId: selectedBatch,
             date: today,
-            students: allStudentIds
+            absentStudents: []
           })
       }));
 
@@ -294,38 +292,39 @@ function App() {
       setMessage('Failed to mark all present');
     }
   };
-
   const toggleAttendance = async (studentId, isCurrentlyPresent) => {
     try {
       const today = getToday();
-      setDate(today); // Update the state with today's date
+      setDate(today);
       const docRef = doc(db, getClientCollections().attendance, `${selectedBatch}_${today}`);
       const docSnap = await getDoc(docRef);
 
-      // Initialize with empty students array (SAFETY CHECK #1)
+      // Initialize with empty absentStudents array
       let attendanceData = {
         batchId: selectedBatch,
         date: today,
-        students: [] // Always starts as array
+        absentStudents: [] // Now storing only absent students
       };
 
-      // If document exists, safely copy its data (SAFETY CHECK #2)
+      // If document exists, safely copy its data
       if (docSnap.exists()) {
-        attendanceData.students = [...(docSnap.data().students || [])];
+        attendanceData.absentStudents = [...(docSnap.data().absentStudents || [])];
       }
 
-      // Final array validation (SAFETY CHECK #3)
-      if (!Array.isArray(attendanceData.students)) {
-        attendanceData.students = [];
+      // Final array validation
+      if (!Array.isArray(attendanceData.absentStudents)) {
+        attendanceData.absentStudents = [];
       }
 
-      // Your existing toggle logic remains unchanged below
+      // Toggle logic - now we manage absent students list
       if (isCurrentlyPresent) {
-        attendanceData.students = attendanceData.students.filter(id => id !== studentId);
-      } else {
-        if (!attendanceData.students.includes(studentId)) {
-          attendanceData.students.push(studentId);
+        // Marking as absent - add to absentStudents
+        if (!attendanceData.absentStudents.includes(studentId)) {
+          attendanceData.absentStudents.push(studentId);
         }
+      } else {
+        // Marking as present - remove from absentStudents
+        attendanceData.absentStudents = attendanceData.absentStudents.filter(id => id !== studentId);
       }
 
       await setDoc(docRef, attendanceData);
@@ -492,9 +491,21 @@ function App() {
   };
 
   // History functions
+  
   const getStudentAttendanceHistory = (studentId) => {
+    const student = data.students.find(s => s.id === studentId);
+    if (!student) return [];
+
+    // Get dates when this student was absent
+    // (present in the absentStudents array)
     return data.attendance
-      .filter(record => record.students?.includes(studentId))
+      .filter(record => {
+        // Only consider records for this student's batch
+        if (record.batchId !== student.batchId) return false;
+
+        // Check if student is in the absent students list
+        return record.absentStudents?.includes(studentId);
+      })
       .map(record => ({
         date: record.date,
         status: 'Absent',
