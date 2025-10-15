@@ -52,6 +52,62 @@ const formatPhone = (phone) => {
   return `+${cleaned}`;
 };
 
+// Add search utility functions
+const normalizeString = (str) => {
+  return str.toLowerCase().trim().replace(/\s+/g, ' ');
+};
+
+const calculateSimilarity = (str1, str2) => {
+  const normalized1 = normalizeString(str1);
+  const normalized2 = normalizeString(str2);
+
+  if (normalized1 === normalized2) return 1;
+  if (normalized1.includes(normalized2) || normalized2.includes(normalized1)) return 0.9;
+
+  // Simple Levenshtein distance-based similarity
+  const longer = normalized1.length > normalized2.length ? normalized1 : normalized2;
+  const shorter = normalized1.length > normalized2.length ? normalized2 : normalized1;
+
+  if (longer.length === 0) return 1;
+
+  const distance = levenshteinDistance(longer, shorter);
+  return 1 - distance / longer.length;
+};
+
+const levenshteinDistance = (str1, str2) => {
+  const matrix = Array(str2.length + 1).fill(null).map(() => Array(str1.length + 1).fill(null));
+
+  for (let i = 0; i <= str1.length; i++) matrix[0][i] = i;
+  for (let j = 0; j <= str2.length; j++) matrix[j][0] = j;
+
+  for (let j = 1; j <= str2.length; j++) {
+    for (let i = 1; i <= str1.length; i++) {
+      const indicator = str1[i - 1] === str2[j - 1] ? 0 : 1;
+      matrix[j][i] = Math.min(
+        matrix[j][i - 1] + 1,
+        matrix[j - 1][i] + 1,
+        matrix[j - 1][i - 1] + indicator
+      );
+    }
+  }
+
+  return matrix[str2.length][str1.length];
+};
+
+const filterStudentsByName = (students, searchQuery, threshold = 0.3) => {
+  if (!searchQuery.trim()) return students;
+
+  const normalizedQuery = normalizeString(searchQuery);
+
+  return students
+    .map(student => ({
+      ...student,
+      similarity: calculateSimilarity(student.name, normalizedQuery)
+    }))
+    .filter(student => student.similarity >= threshold)
+    .sort((a, b) => b.similarity - a.similarity);
+};
+
 // Add this right after your imports but before the App component
 class MessageQueue {
   constructor(updateProgress) {
@@ -139,6 +195,9 @@ function App() {
   const [progress, setProgress] = useState({ total: 0, sent: 0, failed: 0 });
   const messageQueue = useRef(new MessageQueue(setProgress));
   const [newBatch, setNewBatch] = useState({ name: '', type: 'lecture' });
+  // Add search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filteredStudents, setFilteredStudents] = useState([]);
 
   // Data loading
   // Data loading
@@ -196,6 +255,14 @@ function App() {
 
     return () => unsubscribe();
   }, []);
+
+  // Update filtered students when search query or students data changes
+  useEffect(() => {
+    if (data.students && data.students.length > 0) {
+      const filtered = filterStudentsByName(data.students, searchQuery);
+      setFilteredStudents(filtered);
+    }
+  }, [searchQuery, data.students]);
 
   // Add this near your other useEffect hooks
   useEffect(() => {
@@ -292,6 +359,7 @@ function App() {
       setMessage('Failed to mark all present');
     }
   };
+  // Replace the existing toggleAttendance function with this updated version
   const toggleAttendance = async (studentId, isCurrentlyPresent) => {
     try {
       const today = getToday();
@@ -341,6 +409,8 @@ function App() {
       setMessage(`Failed to update: ${error.message}`);
     }
   };
+
+
 
   // Message sending functions
   // In sendAbsenceMessages:
@@ -491,7 +561,7 @@ function App() {
   };
 
   // History functions
-  
+
   const getStudentAttendanceHistory = (studentId) => {
     const student = data.students.find(s => s.id === studentId);
     if (!student) return [];
@@ -608,7 +678,7 @@ function App() {
                   <td className="attendance-actions">
                     <button 
                       onClick={() => toggleAttendance(student.id, student.present)}
-                      className={student.present ? 'mark-absent' : 'mark-present'}
+                      className={`attendance-toggle ${student.present ? 'present' : 'absent'}`}
                     >
                       {student.present ? 'Mark Absent' : 'Mark Present'}
                     </button>
@@ -706,7 +776,7 @@ function App() {
                   <td>{student.phone || 'N/A'}</td>
                   <td>{student.phone2 || 'N/A'}</td> 
                   <td>{batch?.name || 'Unknown'} ({batch?.type || 'N/A'})</td>
-                  
+
                   <td>
                     <button 
                       onClick={() => deleteStudent(student.id)}
@@ -729,6 +799,33 @@ function App() {
       return (
         <div className="history-section">
           <h2>Select a Student to View History</h2>
+
+          {/* Add Search Bar */}
+          <div className="search-container">
+            <input
+              type="text"
+              placeholder="Search students by name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="search-input"
+            />
+            {searchQuery && (
+              <button 
+                onClick={() => setSearchQuery('')}
+                className="clear-search"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {/* Show search results info */}
+          {searchQuery && (
+            <div className="search-info">
+              Found {filteredStudents.length} student{filteredStudents.length !== 1 ? 's' : ''} matching "{searchQuery}"
+            </div>
+          )}
+
           <table className="student-table">
             <thead>
               <tr>
@@ -738,7 +835,7 @@ function App() {
               </tr>
             </thead>
             <tbody>
-              {data.students.map(student => {
+              {(searchQuery ? filteredStudents : data.students).map(student => {
                 const batch = data.batches.find(b => b.id === student.batchId);
                 return (
                   <tr key={student.id}>
@@ -757,6 +854,13 @@ function App() {
               })}
             </tbody>
           </table>
+
+          {/* Show message if no results found */}
+          {searchQuery && filteredStudents.length === 0 && (
+            <div className="no-results">
+              No students found matching "{searchQuery}". Try a different search term.
+            </div>
+          )}
         </div>
       ); 
     }
@@ -979,6 +1083,3 @@ function App() {
 }
 
 export default App;
-
-
-

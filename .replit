@@ -19,3 +19,6 @@ publicDir = "dist"
 localPort = 5173
 externalPort = 80
 exposeLocalhost = true
+
+[agent]
+expertMode = true

@@ -193,6 +193,45 @@
   transition: all 0.2s ease;
 }
 
+/* Attendance Toggle Button Styles */
+.attendance-toggle {
+  border: none;
+  padding: 8px 16px;
+  border-radius: 20px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.3s ease;
+  color: white;
+  min-width: 120px;
+}
+
+.attendance-toggle.present {
+  background: #2ecc71; /* Green for present */
+  box-shadow: 0 2px 4px rgba(46, 204, 113, 0.3);
+}
+
+.attendance-toggle.absent {
+  background: #e74c3c; /* Red for absent */
+  box-shadow: 0 2px 4px rgba(231, 76, 60, 0.3);
+}
+
+.attendance-toggle:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.attendance-toggle.present:hover {
+  background: #27ae60;
+}
+
+.attendance-toggle.absent:hover {
+  background: #c0392b;
+}
+
+.attendance-toggle:active {
+  transform: translateY(0);
+}
+
 /* Action Buttons */
 .send-button,
 .delete-button,
@@ -309,6 +348,72 @@
   padding: 15px;
   font-size: 13px;
   color: #7f8c8d;
+}
+
+/* Search Styles */
+.search-container {
+  position: relative;
+  margin-bottom: 20px;
+  max-width: 400px;
+}
+
+.search-input {
+  width: 100%;
+  padding: 12px 40px 12px 15px;
+  border: 2px solid #ddd;
+  border-radius: 25px;
+  font-size: 16px;
+  outline: none;
+  transition: border-color 0.3s ease;
+}
+
+.search-input:focus {
+  border-color: #4CAF50;
+}
+
+.clear-search {
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  font-size: 18px;
+  cursor: pointer;
+  color: #999;
+  padding: 0;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clear-search:hover {
+  color: #666;
+}
+
+.search-info {
+  background-color: #e8f5e8;
+  padding: 10px 15px;
+  border-radius: 8px;
+  margin-bottom: 15px;
+  border-left: 4px solid #4CAF50;
+  font-size: 14px;
+}
+
+.no-results {
+  text-align: center;
+  padding: 40px;
+  color: #666;
+  font-style: italic;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+  .search-container {
+    max-width: 100%;
+  }
 }
 
 /* Mobile responsiveness */
