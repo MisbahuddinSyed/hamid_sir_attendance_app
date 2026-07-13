@@ -149,13 +149,19 @@ class MessageQueue {
         this.processQueue(); // Continue processing
       }
     }
+
+    // Fire completion callback once the queue is fully drained
+    if (this.queue.length === 0 && this.activeSends === 0 && this.completionCallback) {
+      const callback = this.completionCallback;
+      this.completionCallback = null; // prevent double-firing from overlapping recursive calls
+      callback();
+    }
   }
   async sendMessage({ phone, message, studentName}) {
 
-
     const response = await axios.post(
       import.meta.env.VITE_WASENDER_API_URL,
-      { to: phone, text: message },  // Changed from messageText to message
+      { to: phone, text: message },
       {
         headers: {
           'Authorization': `Bearer ${import.meta.env.VITE_WASENDER_API_KEY}`,
@@ -169,6 +175,13 @@ class MessageQueue {
     if (response.headers['x-ratelimit-remaining'] === '0') {
       const resetTime = parseInt(response.headers['x-ratelimit-reset'] || '60');
       this.baseDelay = resetTime * 1000;
+    }
+
+    // WaSenderAPI can return HTTP 200 even when the send failed
+    // (e.g. expired subscription/session), with success:false in the body.
+    console.log('WaSender response:', response.data);
+    if (response.data && response.data.success === false) {
+      throw new Error(response.data.message || 'WaSender reported failure');
     }
 
     return response;
